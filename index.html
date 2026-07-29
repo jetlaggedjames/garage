@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Garage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --graphite:#0b0d10; --graphite-2:#111418;
+    --glass-fill: rgba(255,255,255,0.07); --glass-fill-strong: rgba(255,255,255,0.11); --glass-border: rgba(255,255,255,0.16);
+    --brass:#d8a24a; --brass-dim: rgba(216,162,74,0.35); --teal:#4fd1c5;
+    --text-1:#f2f0eb; --text-2:#a7adb3; --text-3:#6c7278;
+    --radius-lg: 28px; --radius-md: 18px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%;}
+  body{ margin:0; font-family:'Inter',sans-serif; color:var(--text-1); background:var(--graphite); overflow:hidden; height:100vh; width:100vw; user-select:none; }
+  #app{position:relative; width:100%; height:100%; overflow:hidden;}
+
+  /* ================= Ambient background ================= */
+  #bg-canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #bg-image{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition: opacity 1.2s ease; }
+  #bg-image.show{ opacity:1; }
+  #bg-tint{ position:absolute; inset:0; pointer-events:none; transition: background-color 3s ease; }
+  #app.dimmed #bg-canvas, #app.dimmed #bg-image{ filter: brightness(0.4) saturate(0.6); transition: filter 1.4s ease; }
+  #app:not(.dimmed) #bg-canvas, #app:not(.dimmed) #bg-image{ filter: brightness(1) saturate(1); transition: filter 1.4s ease; }
+  #photo-credit{ position:absolute; left:24px; bottom:18px; font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.06em; color: rgba(255,255,255,0.4); text-transform: uppercase; z-index:2; }
+  .blueprint::before{ content:""; position:absolute; inset:0; background-image: linear-gradient(rgba(216,162,74,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(216,162,74,0.06) 1px, transparent 1px); background-size: 22px 22px; border-radius: inherit; pointer-events:none; }
+
+  /* ================= Corner glass widget cluster ================= */
+  #glass-widget{ position:absolute; top:28px; right:28px; width:340px; padding:22px 24px 20px; border-radius: var(--radius-lg); background: var(--glass-fill); border:1px solid var(--glass-border); backdrop-filter: blur(28px) saturate(160%); -webkit-backdrop-filter: blur(28px) saturate(160%); box-shadow: 0 8px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); transition: opacity 0.8s ease; z-index:5; max-height:80vh; overflow-y:auto; }
+  #app.dimmed #glass-widget{ opacity:0.55; }
+  #time-widget{ text-align:right; }
+  #time-widget .clock{ font-family:'Space Grotesk', sans-serif; font-weight:600; font-size:44px; line-height:1; }
+  #time-widget .clock .secs{ color: var(--brass); font-size: 22px; margin-left:2px; }
+  #time-widget .date{ margin-top:6px; font-size:13px; color: var(--text-2); letter-spacing:0.04em; text-transform:uppercase; font-family:'IBM Plex Mono', monospace; }
+  #weather-widget{ margin-top:18px; padding-top:16px; border-top:1px solid rgba(255,255,255,0.1); }
+  .weather-row{ display:flex; align-items:center; justify-content:space-between; }
+  .weather-main{ display:flex; align-items:center; gap:12px; }
+  .weather-icon{ font-size:32px; line-height:1; }
+  .weather-temp{ font-family:'Space Grotesk',sans-serif; font-size:26px; font-weight:600; }
+  .weather-loc{ font-size:12px; color:var(--text-2); text-transform:uppercase; letter-spacing:0.05em; margin-top:2px; }
+  .weather-desc{ font-size:12px; color:var(--text-3); margin-top:1px; }
+  .weather-tag{ font-family:'IBM Plex Mono',monospace; font-size:9.5px; color: var(--teal); letter-spacing:0.05em; margin-top:4px; }
+  .pill-row{ display:flex; gap:6px; margin-top:14px; flex-wrap:wrap; }
+  .pill-btn{ flex:1; min-width:70px; padding:10px 6px; border-radius: 999px; border:1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: var(--text-2); font-family:'Inter',sans-serif; font-size:11.5px; font-weight:600; letter-spacing:0.02em; cursor:pointer; min-height:38px; transition: all 0.2s ease; }
+  .pill-btn.active{ background: var(--brass-dim); border-color: var(--brass); color: var(--text-1); }
+  .pill-btn:active{ transform: scale(0.96); }
+  #radar-box{ margin-top:12px; border-radius: var(--radius-md); overflow:hidden; height:0; opacity:0; transition: height 0.4s ease, opacity 0.4s ease; position:relative; border:1px solid transparent; background:#060a08; }
+  #radar-box.open{ height:120px; opacity:1; border-color: rgba(255,255,255,0.12); }
+  #radar-box canvas{ width:100%; height:100%; display:block; }
+  #radar-box .radar-label{ position:absolute; bottom:6px; left:8px; font-family:'IBM Plex Mono',monospace; font-size:9.5px; background:rgba(0,0,0,0.5); padding:2px 6px; border-radius:4px; color: var(--teal); letter-spacing:0.05em; }
+  #marine-box{ margin-top:12px; max-height:0; opacity:0; overflow:hidden; transition: max-height 0.4s ease, opacity 0.4s ease; font-size:12.5px; color: var(--text-2); line-height:1.5; padding:0 2px; }
+  #marine-box.open{ max-height:120px; opacity:1; padding:10px 2px 2px; }
+  #marine-box .marine-title{ font-family:'IBM Plex Mono',monospace; font-size:10px; color: var(--teal); letter-spacing:0.05em; margin-bottom:4px; }
+
+  /* ================= Voice control cluster ================= */
+  #dial-wrap{ position:absolute; left:50%; bottom:36px; transform: translateX(-50%); display:flex; flex-direction:column; align-items:center; gap:10px; z-index:6; }
+  #dial-row{ display:flex; align-items:center; gap:18px; }
+  .side-toggle{ width:44px; height:44px; border-radius:50%; border:1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.05); color: var(--text-2); display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:17px; transition: all 0.2s ease; }
+  .side-toggle.on{ border-color: var(--brass); color: var(--brass); background: var(--brass-dim); }
+  #mic-dial{ width:88px; height:88px; border-radius:50%; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.12), rgba(255,255,255,0.02) 60%), var(--graphite-2); border: 2px solid var(--brass-dim); display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow: 0 6px 24px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.05); position:relative; transition: border-color 0.3s ease; }
+  #mic-dial::after{ content:""; position:absolute; inset:-8px; border-radius:50%; border:1px solid rgba(216,162,74,0.18); }
+  #mic-dial svg{ width:30px; height:30px; stroke:var(--brass); fill:none; stroke-width:1.6; }
+  #mic-dial.listening{ border-color: var(--brass); animation: dial-pulse 1.6s ease-out infinite; }
+  #mic-dial.thinking svg{ animation: spin 1.1s linear infinite; }
+  #mic-dial.speaking{ border-color: var(--teal); }
+  @keyframes dial-pulse{ 0%{ box-shadow: 0 0 0 0 rgba(216,162,74,0.45); } 70%{ box-shadow: 0 0 0 22px rgba(216,162,74,0); } 100%{ box-shadow: 0 0 0 0 rgba(216,162,74,0); } }
+  @keyframes spin{ to{ transform: rotate(360deg); } }
+  #dial-caption{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:0.08em; text-transform:uppercase; color: var(--text-2); text-align:center; max-width:280px; }
+
+  /* ================= Command bar ================= */
+  #command-bar{ position:absolute; left:50%; bottom:150px; transform: translateX(-50%) translateY(12px); width:min(560px, 86vw); display:flex; gap:10px; opacity:0; pointer-events:none; transition: opacity 0.35s ease, transform 0.35s ease; z-index:6; }
+  #command-bar.visible{ opacity:1; pointer-events:auto; transform: translateX(-50%) translateY(0); }
+  #command-input{ flex:1; padding:16px 20px; border-radius: 999px; border:1px solid var(--glass-border); background: var(--glass-fill-strong); backdrop-filter: blur(20px); color: var(--text-1); font-family:'Inter',sans-serif; font-size:15px; outline:none; min-height:52px; }
+  #command-input::placeholder{ color: var(--text-3); }
+  #command-send{ width:52px; height:52px; border-radius:50%; border:1px solid var(--brass-dim); background: var(--graphite-2); color: var(--brass); font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  #open-typed{ position:absolute; left:50%; bottom:150px; transform: translateX(-50%); font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.06em; color: var(--text-3); background:none; border:none; cursor:pointer; z-index:6; text-decoration:underline; text-underline-offset:3px; }
+
+  /* ================= Answer card ================= */
+  #answer-card{ position:absolute; left:50%; bottom:0; transform: translateX(-50%) translateY(100%); width:min(720px, 92vw); max-height:78vh; padding:30px 32px 28px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--glass-fill-strong); border:1px solid var(--glass-border); border-bottom:none; backdrop-filter: blur(32px) saturate(170%); -webkit-backdrop-filter: blur(32px) saturate(170%); box-shadow: 0 -10px 50px rgba(0,0,0,0.5); transition: transform 0.5s cubic-bezier(.22,.9,.3,1); z-index:10; overflow-y:auto; }
+  #answer-card.open{ transform: translateX(-50%) translateY(0); }
+  .eyebrow{ font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color: var(--brass); margin-bottom:10px; display:flex; align-items:center; gap:8px; }
+  .eyebrow .dot{ width:6px; height:6px; border-radius:50%; background:var(--brass); }
+  #brief-text{ font-family:'Space Grotesk', sans-serif; font-size:26px; font-weight:500; line-height:1.35; color: var(--text-1); }
+  #detail-block{ margin-top:20px; padding-top:18px; border-top:1px solid rgba(255,255,255,0.1); font-family:'Inter',sans-serif; font-size:15.5px; line-height:1.7; color: var(--text-2); white-space: pre-line; display:none; }
+  #detail-block.open{ display:block; }
+  #video-embed-wrap{ margin-top:18px; display:none; }
+  #video-embed-wrap.open{ display:block; }
+  #video-embed-wrap iframe{ width:100%; aspect-ratio:16/9; border-radius: var(--radius-md); border:1px solid var(--glass-border); background:#000; }
+  #video-fallback-link{ display:inline-block; margin-top:10px; font-family:'IBM Plex Mono',monospace; font-size:12px; color: var(--teal); text-decoration:none; border-bottom:1px solid rgba(79,209,197,0.4); }
+  .action-row{ display:flex; gap:12px; margin-top:24px; flex-wrap:wrap; }
+  .action-btn{ padding:14px 22px; min-height:52px; border-radius: 999px; border:1px solid var(--glass-border); background: rgba(255,255,255,0.05); color: var(--text-1); font-family:'Inter',sans-serif; font-weight:600; font-size:14.5px; cursor:pointer; display:flex; align-items:center; gap:8px; transition: all 0.15s ease; }
+  .action-btn:active{ transform: scale(0.97); }
+  .action-btn.primary{ background: var(--brass); border-color: var(--brass); color:#1a1305; }
+  #close-card{ position:absolute; top:20px; right:22px; width:40px; height:40px; border-radius:50%; border:1px solid var(--glass-border); background:rgba(255,255,255,0.05); color: var(--text-2); font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+
+  #live-transcript{ position:absolute; left:50%; bottom:250px; transform: translateX(-50%); font-family:'Space Grotesk', sans-serif; font-size:19px; color: var(--text-2); max-width:80vw; text-align:center; opacity:0; transition:opacity 0.25s ease; z-index:6; text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
+  #live-transcript.visible{ opacity:1; }
+
+  #toast{ position:absolute; top:28px; left:28px; max-width:320px; padding:12px 16px; border-radius: var(--radius-md); background: var(--glass-fill-strong); border:1px solid var(--glass-border); backdrop-filter: blur(20px); font-size:13px; color: var(--text-2); z-index:30; opacity:0; transform: translateY(-8px); transition: all 0.3s ease; pointer-events:none; }
+  #toast.show{ opacity:1; transform: translateY(0); }
+
+  #setup-badge{ position:absolute; bottom:18px; right:28px; font-family:'IBM Plex Mono',monospace; font-size:10.5px; color: rgba(224,102,79,0.85); letter-spacing:0.04em; z-index:2; display:none; }
+  #setup-badge.show{ display:block; }
+
+  ::-webkit-scrollbar{ width:6px; }
+  ::-webkit-scrollbar-thumb{ background: rgba(255,255,255,0.15); border-radius:4px; }
+
+  @media (max-width: 640px){
+    #glass-widget{ width: 78vw; right:16px; top:16px; padding:18px; }
+    #time-widget .clock{ font-size:32px; }
+    #answer-card{ padding:24px 20px 22px; }
+    #brief-text{ font-size:21px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="bg-canvas"></canvas>
+  <img id="bg-image" alt="">
+  <div id="bg-tint"></div>
+  <div id="photo-credit">400 Point Lane · Centreville, MD</div>
+  <div id="toast"></div>
+  <div id="setup-badge"></div>
+
+  <div id="glass-widget" class="blueprint">
+    <div id="time-widget">
+      <div class="clock"><span id="clock-main">--:--</span><span class="secs" id="clock-secs">:--</span></div>
+      <div class="date" id="date-str">—</div>
+    </div>
+    <div id="weather-widget">
+      <div class="weather-row">
+        <div class="weather-main">
+          <div class="weather-icon" id="wx-icon">⛅</div>
+          <div>
+            <div class="weather-temp" id="wx-temp">--°</div>
+            <div class="weather-desc" id="wx-desc">Loading…</div>
+            <div class="weather-tag" id="wx-tag"></div>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div class="weather-loc" id="wx-loc">Centreville, MD</div>
+        </div>
+      </div>
+      <div class="pill-row">
+        <button class="pill-btn active" id="loc-centreville">Centreville</button>
+        <button class="pill-btn" id="loc-nyc">New York</button>
+        <button class="pill-btn" id="radar-toggle">Radar</button>
+        <button class="pill-btn" id="marine-toggle">Marine</button>
+      </div>
+      <div id="radar-box"><canvas id="radar-canvas"></canvas><span class="radar-label" id="radar-label">RADAR · CENTREVILLE, MD</span></div>
+      <div id="marine-box"><div class="marine-title">CORSICA RIVER — NOAA MARINE FORECAST</div><div id="marine-text">—</div></div>
+    </div>
+  </div>
+
+  <div id="live-transcript"></div>
+  <button id="open-typed">Type instead</button>
+
+  <div id="command-bar">
+    <input id="command-input" type="text" placeholder="Ask Garage anything…" autocomplete="off">
+    <button id="command-send">→</button>
+  </div>
+
+  <div id="dial-wrap">
+    <div id="dial-row">
+      <button class="side-toggle" id="wake-toggle" title="Wake word listening">👂</button>
+      <div id="mic-dial">
+        <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
+      </div>
+      <button class="side-toggle on" id="mute-toggle" title="Spoken responses">🔊</button>
+    </div>
+    <div id="dial-caption">Tap to talk</div>
+  </div>
+
+  <div id="answer-card">
+    <button id="close-card">✕</button>
+    <div class="eyebrow"><span class="dot"></span><span id="eyebrow-label">GARAGE</span></div>
+    <div id="brief-text">—</div>
+    <div id="video-embed-wrap">
+      <iframe id="video-iframe" src="" allow="accelerometer; autoplay; encrypted-media; gyroscope" allowfullscreen></iframe>
+      <a id="video-fallback-link" href="#" target="_blank" rel="noopener">Open on YouTube ↗</a>
+    </div>
+    <div id="detail-block"></div>
+    <div class="action-row" id="action-row"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   GARAGE — workshop smart-hub assistant
+   Deploy: static frontend on GitHub Pages, API keys held by small serverless
+   functions (api/claude.js, api/tts.js, api/youtube.js) deployed to Vercel
+   from the same repo. See README.md for the full setup walkthrough.
+   ========================================================================= */
+
+/* ---------------- CONFIG — fill these in after you deploy the backend ---------------- */
+const CONFIG = {
+  // Your Vercel deployment URL, no trailing slash. e.g. 'https://garage-api.vercel.app'
+  // Leave blank to run in offline/local-only mode (local intents still work; live
+  // Q&A, real TTS voice, and live YouTube search will be disabled with a clear message).
+  API_BASE: '',
+
+  // Google Maps Static API key, restricted (in Google Cloud Console) to your
+  // GitHub Pages HTTP referrer, e.g. https://yourusername.github.io/*
+  // Leave blank to use the drawn/procedural background instead.
+  GOOGLE_MAPS_KEY: ''
+};
+
+function showToast(msg, ms){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(showToast._h);
+  showToast._h = setTimeout(() => t.classList.remove('show'), ms || 3200);
+}
+
+/* ---------------- Setup badge — tells you at a glance what's not configured yet ---------------- */
+function updateSetupBadge(){
+  const missing = [];
+  if (!CONFIG.API_BASE) missing.push('backend (live answers, real voice, video search)');
+  if (!CONFIG.GOOGLE_MAPS_KEY) missing.push('satellite imagery');
+  const badge = document.getElementById('setup-badge');
+  if (missing.length){
+    badge.textContent = 'Not configured: ' + missing.join(' · ');
+    badge.classList.add('show');
+  } else {
+    badge.classList.remove('show');
+  }
+}
+updateSetupBadge();
+
+/* ---------------- Background: real satellite if configured, drawn map as fallback ---------------- */
+const bgCanvas = document.getElementById('bg-canvas');
+const bgImage = document.getElementById('bg-image');
+const bgCtx = bgCanvas.getContext('2d');
+
+function loadSatelliteImage(){
+  if (!CONFIG.GOOGLE_MAPS_KEY) return;
+  const lat = 39.0576, lon = -76.0655;
+  const url = `https://maps.googleapis.com/maps/api/staticmap?center=${lat},${lon}&zoom=18&size=1280x800&scale=2&maptype=satellite&key=${CONFIG.GOOGLE_MAPS_KEY}`;
+  bgImage.onload = () => bgImage.classList.add('show');
+  bgImage.onerror = () => showToast('Satellite image failed to load — check your Maps API key & referrer restriction.', 5000);
+  bgImage.src = url;
+}
+loadSatelliteImage();
+
+function resizeCanvas(){
+  bgCanvas.width = window.innerWidth * devicePixelRatio;
+  bgCanvas.height = window.innerHeight * devicePixelRatio;
+  bgCanvas.style.width = window.innerWidth + 'px';
+  bgCanvas.style.height = window.innerHeight + 'px';
+  drawProperty();
+}
+function seededRandom(seed){ let s = seed; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
+function drawProperty(){
+  const w = bgCanvas.width, h = bgCanvas.height;
+  const ctx = bgCtx;
+  const rnd = seededRandom(42);
+  ctx.clearRect(0,0,w,h);
+  const grad = ctx.createLinearGradient(0,0,w,h);
+  grad.addColorStop(0, '#33482f'); grad.addColorStop(0.5, '#2a3d27'); grad.addColorStop(1, '#1c2b1c');
+  ctx.fillStyle = grad; ctx.fillRect(0,0,w,h);
+  const stripeW = w / 22;
+  for (let i=0;i<22;i++){ ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)'; ctx.fillRect(i*stripeW, 0, stripeW, h); }
+  for (let i=0;i<38;i++){
+    const x = rnd()*w, y = rnd()*h, r = 14 + rnd()*26;
+    if (x < w*0.28 || x > w*0.82 || y < h*0.12 || y > h*0.88){
+      ctx.beginPath(); ctx.fillStyle = `rgba(${18+rnd()*14},${58+rnd()*30},${28+rnd()*14},0.9)`; ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = 'rgba(180,175,160,0.55)'; ctx.lineWidth = w*0.012;
+  ctx.beginPath(); ctx.moveTo(0, h*0.78); ctx.bezierCurveTo(w*0.25,h*0.7, w*0.35,h*0.6, w*0.46,h*0.52); ctx.stroke();
+  ctx.fillStyle = 'rgba(150,140,120,0.85)'; roundRect(ctx, w*0.44, h*0.44, w*0.14, h*0.12, 6); ctx.fill();
+  ctx.fillStyle = 'rgba(120,112,96,0.85)'; roundRect(ctx, w*0.60, h*0.5, w*0.08, h*0.07, 5); ctx.fill();
+  ctx.fillStyle = 'rgba(64,168,178,0.9)'; roundRect(ctx, w*0.5, h*0.58, w*0.09, h*0.06, 10); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; roundRect(ctx, w*0.5, h*0.58, w*0.09, h*0.06, 10); ctx.stroke();
+  ctx.fillStyle = 'rgba(38,74,92,0.55)';
+  ctx.beginPath(); ctx.moveTo(w, h*0.15); ctx.bezierCurveTo(w*0.9,h*0.05, w*0.82,h*0.02, w*0.7,0); ctx.lineTo(w,0); ctx.closePath(); ctx.fill();
+  applyDayNightTint();
+}
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+}
+function applyDayNightTint(){
+  const hour = new Date().getHours() + new Date().getMinutes()/60;
+  const tint = document.getElementById('bg-tint');
+  let color;
+  if (hour >= 5.5 && hour < 7.5) color = 'linear-gradient(180deg, rgba(255,150,90,0.22), rgba(6,7,9,0.35))';
+  else if (hour >= 7.5 && hour < 17.5) color = 'linear-gradient(180deg, rgba(255,255,255,0.02), rgba(6,7,9,0.28))';
+  else if (hour >= 17.5 && hour < 19.5) color = 'linear-gradient(180deg, rgba(255,110,90,0.24), rgba(40,20,60,0.4))';
+  else color = 'linear-gradient(180deg, rgba(10,15,40,0.5), rgba(3,4,8,0.7))';
+  tint.style.background = color;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+setInterval(applyDayNightTint, 60*1000);
+
+/* ---------------- Clock ---------------- */
+function tickClock(){
+  const now = new Date();
+  let h = now.getHours(); const m = now.getMinutes(); const s = now.getSeconds();
+  const ampm = h >= 12 ? 'PM' : 'AM'; h = h % 12; if (h === 0) h = 12;
+  document.getElementById('clock-main').textContent = `${h}:${String(m).padStart(2,'0')} ${ampm}`;
+  document.getElementById('clock-secs').textContent = ':' + String(s).padStart(2,'0');
+  document.getElementById('date-str').textContent = now.toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' });
+}
+tickClock(); setInterval(tickClock, 1000);
+
+/* ---------------- Weather (Open-Meteo — free, no key, works from any real domain) ---------------- */
+const COORDS = {
+  centreville: { lat: 39.0576, lon: -76.0655, label: "Centreville, MD", base: 21, swing: 9 },
+  nyc:         { lat: 40.7128, lon: -74.0060, label: "New York, NY", base: 19, swing: 8 }
+};
+let currentLoc = "centreville";
+let radarOpen = false;
+let marineOpen = false;
+
+function simulatedWeather(loc){
+  const c = COORDS[loc]; const now = new Date();
+  const dayOfYear = Math.floor((now - new Date(now.getFullYear(),0,0)) / 86400000);
+  const seasonal = c.base + Math.sin(((dayOfYear - 80) / 365) * Math.PI * 2) * c.swing;
+  const hour = now.getHours() + now.getMinutes()/60;
+  const diurnal = Math.sin(((hour - 6) / 24) * Math.PI * 2) * 4;
+  const codes = [0,1,2,3,61];
+  return { tempC: seasonal + diurnal, code: codes[Math.floor((dayOfYear + (loc==='nyc'?3:0)) % codes.length)] };
+}
+function wxIconFor(code){
+  if ([0].includes(code)) return '☀️'; if ([1,2].includes(code)) return '🌤️'; if ([3].includes(code)) return '☁️';
+  if ([45,48].includes(code)) return '🌫️';
+  if ([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)) return '🌧️';
+  if ([71,73,75,77,85,86].includes(code)) return '❄️'; if ([95,96,99].includes(code)) return '⛈️';
+  return '⛅';
+}
+function wxDescFor(code){
+  const map = {0:'Clear sky',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Icy fog',51:'Light drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',71:'Light snow',73:'Snow',75:'Heavy snow',80:'Rain showers',95:'Thunderstorm'};
+  return map[code] || 'Conditions steady';
+}
+function renderWeather(loc, tempC, code, isLive){
+  document.getElementById('wx-loc').textContent = COORDS[loc].label;
+  const tempF = Math.round(tempC*9/5+32);
+  document.getElementById('wx-temp').textContent = `${Math.round(tempC)}°C (${tempF}°F)`;
+  document.getElementById('wx-icon').textContent = wxIconFor(code);
+  document.getElementById('wx-desc').textContent = wxDescFor(code);
+  document.getElementById('wx-tag').textContent = isLive ? '' : 'ESTIMATED — CHECK CONNECTION';
+}
+async function loadWeather(){
+  const loc = currentLoc;
+  document.getElementById('wx-desc').textContent = 'Loading…';
+  const sim = simulatedWeather(loc);
+  renderWeather(loc, sim.tempC, sim.code, false);
+  try{
+    const c = COORDS[loc];
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weather_code`, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (!res.ok) throw new Error('bad response');
+    const data = await res.json();
+    if (loc === currentLoc) renderWeather(loc, data.current.temperature_2m, data.current.weather_code, true);
+  }catch(e){ /* simulated values already shown */ }
+}
+loadWeather(); setInterval(loadWeather, 5*60*1000);
+
+document.getElementById('loc-centreville').onclick = () => setLoc('centreville');
+document.getElementById('loc-nyc').onclick = () => setLoc('nyc');
+function setLoc(loc){
+  currentLoc = loc;
+  document.getElementById('loc-centreville').classList.toggle('active', loc==='centreville');
+  document.getElementById('loc-nyc').classList.toggle('active', loc==='nyc');
+  loadWeather();
+  if (radarOpen) drawRadarScope();
+  wake();
+}
+
+/* ---------------- Radar scope: stylized animated sweep (no external tile server needed) ---------------- */
+const radarCanvas = document.getElementById('radar-canvas');
+const radarCtx = radarCanvas.getContext('2d');
+let radarBlips = [], radarSweepAngle = 0, radarAnimHandle = null;
+function seedRadarBlips(loc){
+  const r = seededRandom(loc === 'nyc' ? 7 : 21);
+  radarBlips = Array.from({length: 10}, () => ({ angle: r()*Math.PI*2, dist: 0.2 + r()*0.75, size: 4 + r()*10, intensity: r() }));
+}
+function drawRadarScope(){
+  seedRadarBlips(currentLoc);
+  document.getElementById('radar-label').textContent = `RADAR SCOPE · ${COORDS[currentLoc].label.toUpperCase()}`;
+  cancelAnimationFrame(radarAnimHandle);
+  const animate = () => {
+    const w = radarCanvas.width = radarCanvas.clientWidth * devicePixelRatio;
+    const h = radarCanvas.height = radarCanvas.clientHeight * devicePixelRatio;
+    const cx = w/2, cy = h/2, R = Math.min(w,h)/2 - 4;
+    radarCtx.clearRect(0,0,w,h); radarCtx.fillStyle = '#060a08'; radarCtx.fillRect(0,0,w,h);
+    radarCtx.strokeStyle = 'rgba(79,209,197,0.25)';
+    for (let i=1;i<=3;i++){ radarCtx.beginPath(); radarCtx.arc(cx,cy,R*i/3,0,Math.PI*2); radarCtx.stroke(); }
+    radarCtx.beginPath(); radarCtx.moveTo(cx-R,cy); radarCtx.lineTo(cx+R,cy); radarCtx.moveTo(cx,cy-R); radarCtx.lineTo(cx,cy+R); radarCtx.stroke();
+    radarBlips.forEach(b => {
+      const bx = cx + Math.cos(b.angle) * b.dist * R, by = cy + Math.sin(b.angle) * b.dist * R;
+      const angDiff = Math.abs(((b.angle - radarSweepAngle + Math.PI*3) % (Math.PI*2)) - Math.PI);
+      const lit = angDiff > Math.PI - 0.6;
+      radarCtx.beginPath();
+      radarCtx.fillStyle = lit ? `rgba(79,209,197,${0.5+b.intensity*0.5})` : `rgba(79,209,197,${0.12*b.intensity})`;
+      radarCtx.arc(bx,by,b.size*devicePixelRatio*0.4,0,Math.PI*2); radarCtx.fill();
+    });
+    radarCtx.save(); radarCtx.beginPath(); radarCtx.moveTo(cx,cy); radarCtx.arc(cx,cy,R, radarSweepAngle - 0.5, radarSweepAngle); radarCtx.closePath();
+    radarCtx.fillStyle = 'rgba(79,209,197,0.18)'; radarCtx.fill(); radarCtx.restore();
+    radarCtx.beginPath(); radarCtx.moveTo(cx,cy); radarCtx.lineTo(cx + Math.cos(radarSweepAngle)*R, cy + Math.sin(radarSweepAngle)*R);
+    radarCtx.strokeStyle = 'rgba(79,209,197,0.7)'; radarCtx.lineWidth = 1.5; radarCtx.stroke();
+    radarSweepAngle += 0.02;
+    if (radarOpen) radarAnimHandle = requestAnimationFrame(animate);
+  };
+  animate();
+}
+document.getElementById('radar-toggle').onclick = () => {
+  radarOpen = !radarOpen;
+  document.getElementById('radar-toggle').classList.toggle('active', radarOpen);
+  document.getElementById('radar-box').classList.toggle('open', radarOpen);
+  if (radarOpen) drawRadarScope(); else cancelAnimationFrame(radarAnimHandle);
+  wake();
+};
+
+/* ---------------- Marine forecast (NOAA api.weather.gov — free, no key) ---------------- */
+async function loadMarine(){
+  const textEl = document.getElementById('marine-text');
+  textEl.textContent = 'Loading…';
+  try{
+    const pointRes = await fetch('https://api.weather.gov/points/39.0576,-76.0655');
+    if (!pointRes.ok) throw new Error('points lookup failed');
+    const pointData = await pointRes.json();
+    const forecastRes = await fetch(pointData.properties.forecast);
+    const forecastData = await forecastRes.json();
+    const p = forecastData.properties.periods[0];
+    textEl.textContent = `${p.name}: ${p.windSpeed} ${p.windDirection || ''} wind. ${p.shortForecast}.`;
+  }catch(e){
+    textEl.textContent = 'Marine forecast unavailable right now — api.weather.gov may be unreachable from here.';
+  }
+}
+document.getElementById('marine-toggle').onclick = () => {
+  marineOpen = !marineOpen;
+  document.getElementById('marine-toggle').classList.toggle('active', marineOpen);
+  document.getElementById('marine-box').classList.toggle('open', marineOpen);
+  if (marineOpen) loadMarine();
+  wake();
+};
+
+/* ---------------- Activity / sleep-dim state ---------------- */
+const app = document.getElementById('app');
+let sleepTimer = null, suppressSleep = false;
+function wake(){ app.classList.remove('dimmed'); resetSleepTimer(); }
+function resetSleepTimer(){ clearTimeout(sleepTimer); if (suppressSleep) return; sleepTimer = setTimeout(() => { app.classList.add('dimmed'); }, 3*60*1000); }
+document.addEventListener('keydown', wake);
+let lastMove = 0;
+document.addEventListener('mousemove', () => { const now = Date.now(); if (now - lastMove > 800){ lastMove = now; wake(); } });
+document.addEventListener('click', wake);
+resetSleepTimer();
+
+/* ---------------- Voice input: push-to-talk by default, optional wake-word ---------------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null, wakeWordMode = false, speechMuted = false, isSpeaking = false, isListening = false;
+const micDial = document.getElementById('mic-dial');
+const liveTranscript = document.getElementById('live-transcript');
+const dialCaption = document.getElementById('dial-caption');
+
+/* ---------------- Voice output: real ElevenLabs voice via backend, browser TTS fallback ---------------- */
+let currentAudio = null;
+async function speak(text){
+  if (speechMuted) return;
+  if (currentAudio){ currentAudio.pause(); currentAudio = null; }
+  window.speechSynthesis.cancel();
+
+  if (CONFIG.API_BASE){
+    try{
+      isSpeaking = true; setDialState('speaking');
+      const resp = await fetch(CONFIG.API_BASE + '/api/tts', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ text })
+      });
+      if (!resp.ok) throw new Error('tts backend error');
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      currentAudio = new Audio(url);
+      currentAudio.onended = () => { isSpeaking = false; setDialState('idle'); URL.revokeObjectURL(url); };
+      currentAudio.onerror = () => { isSpeaking = false; setDialState('idle'); };
+      await currentAudio.play();
+      return;
+    }catch(e){
+      // fall through to browser TTS below
+    }
+  }
+  speakBrowserFallback(text);
+}
+function speakBrowserFallback(text){
+  if (!('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 1.0; u.pitch = 1.0;
+  const voices = window.speechSynthesis.getVoices();
+  const preferred = voices.find(v => /Google US English|Samantha|Aria|Natural/i.test(v.name)) || voices.find(v => v.lang === 'en-US');
+  if (preferred) u.voice = preferred;
+  isSpeaking = true; setDialState('speaking');
+  u.onend = () => { isSpeaking = false; setDialState('idle'); };
+  u.onerror = () => { isSpeaking = false; setDialState('idle'); };
+  window.speechSynthesis.speak(u);
+}
+
+function setDialState(state){
+  micDial.classList.remove('listening','thinking','speaking');
+  if (state === 'listening') micDial.classList.add('listening');
+  if (state === 'thinking') micDial.classList.add('thinking');
+  if (state === 'speaking') micDial.classList.add('speaking');
+  const captions = { listening:'Listening…', thinking:'Thinking…', speaking:'Speaking…', idle: wakeWordMode ? 'Say "Hey Garage" or tap to talk' : 'Tap to talk' };
+  dialCaption.textContent = captions[state] || captions.idle;
+}
+setDialState('idle');
+
+function ensureRecognition(){
+  if (recognition || !SR) return recognition;
+  recognition = new SR();
+  recognition.interimResults = true; recognition.lang = 'en-US';
+  recognition.onresult = (event) => {
+    let finalTranscript = '', interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++){
+      const t = event.results[i][0].transcript;
+      if (event.results[i].isFinal) finalTranscript += t; else interim += t;
+    }
+    const shown = (finalTranscript + interim).trim();
+    if (shown){ liveTranscript.textContent = shown; liveTranscript.classList.add('visible'); wake(); }
+    if (finalTranscript) handleUtterance(finalTranscript.trim());
+  };
+  recognition.onerror = (e) => {
+    isListening = false; setDialState('idle');
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      showToast('Microphone access blocked — use "Type instead" below, or allow mic access in your browser settings.');
+      wakeWordMode = false; document.getElementById('wake-toggle').classList.remove('on');
+    }
+  };
+  recognition.onend = () => {
+    isListening = false; liveTranscript.classList.remove('visible');
+    if (wakeWordMode && !isSpeaking){
+      try{ recognition.continuous = true; recognition.start(); isListening = true; setDialState('listening'); }catch(e){}
+    } else { setDialState('idle'); }
+  };
+  return recognition;
+}
+
+let awaitingChoice = null;
+function handleUtterance(text){
+  const lower = text.toLowerCase(); wake();
+  if (awaitingChoice === 'detail' && /\b(yes|sure|go ahead|please|expand|details?)\b/.test(lower)){ openDetail(); awaitingChoice = null; return; }
+  if (awaitingChoice === 'video-choice'){
+    if (/\b(play|screen|video|watch)\b/.test(lower)){ playVideo(); awaitingChoice = null; return; }
+    if (/\b(read|text|guide|steps?)\b/.test(lower)){ openDetail(); awaitingChoice = null; return; }
+  }
+  if (wakeWordMode){
+    if (lower.includes('hey garage')){
+      const command = lower.split('hey garage').pop().trim();
+      if (command.length > 2) askGarage(stripWake(text));
+      return;
+    }
+    return;
+  }
+  askGarage(text);
+}
+function stripWake(text){ return text.replace(/hey garage/i, '').trim(); }
+
+micDial.addEventListener('click', () => {
+  wake();
+  if (!SR){ document.getElementById('command-bar').classList.add('visible'); document.getElementById('command-input').focus(); return; }
+  if (wakeWordMode) return;
+  const rec = ensureRecognition(); if (!rec || isListening) return;
+  try{ rec.continuous = false; rec.start(); isListening = true; setDialState('listening'); }catch(e){}
+});
+document.getElementById('wake-toggle').onclick = () => {
+  if (!SR){ showToast('Voice recognition isn\u2019t supported in this browser.'); return; }
+  wakeWordMode = !wakeWordMode;
+  document.getElementById('wake-toggle').classList.toggle('on', wakeWordMode);
+  const rec = ensureRecognition();
+  if (wakeWordMode){
+    try{ rec.continuous = true; rec.abort(); rec.start(); isListening = true; setDialState('listening'); }catch(e){}
+    showToast('Wake-word mode on — say "Hey Garage" any time.');
+  } else { try{ rec.stop(); }catch(e){} setDialState('idle'); }
+};
+document.getElementById('mute-toggle').onclick = (e) => {
+  speechMuted = !speechMuted;
+  e.currentTarget.classList.toggle('on', !speechMuted);
+  e.currentTarget.textContent = speechMuted ? '🔇' : '🔊';
+  if (speechMuted){ window.speechSynthesis.cancel(); if (currentAudio) currentAudio.pause(); }
+};
+document.getElementById('open-typed').onclick = () => {
+  const bar = document.getElementById('command-bar');
+  bar.classList.toggle('visible');
+  if (bar.classList.contains('visible')) document.getElementById('command-input').focus();
+  wake();
+};
+document.getElementById('command-send').onclick = submitTyped;
+document.getElementById('command-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitTyped(); });
+function submitTyped(){
+  const input = document.getElementById('command-input');
+  const val = input.value.trim(); if (!val) return;
+  input.value = ''; document.getElementById('command-bar').classList.remove('visible');
+  askGarage(val);
+}
+
+/* =========================================================================
+   PRACTICAL LOCAL FEATURES
+   These run entirely in the browser (localStorage) — no backend, no API
+   cost, and they work even if CONFIG.API_BASE is blank. They're checked
+   before anything is sent to Claude, so common shop/pool/inventory
+   commands answer instantly.
+   ========================================================================= */
+function loadStore(key){ try{ return JSON.parse(localStorage.getItem(key) || (key==='garage_pool_log' ? '[]' : '{}')); }catch(e){ return key==='garage_pool_log' ? [] : {}; } }
+function saveStore(key, val){ localStorage.setItem(key, JSON.stringify(val)); }
+
+function handleLocalIntent(text){
+  const t = text.toLowerCase();
+
+  // ---- Pool chemical log ----
+  if (/\bpool\b/.test(t) && /\b(log|record|reading)\b/.test(t)){
+    const entry = { date: new Date().toISOString() };
+    const ph = t.match(/ph\s*(?:of|at|:)?\s*(\d+(\.\d+)?)/);
+    const cl = t.match(/chlorine\s*(?:of|at|:)?\s*(\d+(\.\d+)?)/);
+    const alk = t.match(/alkalinity\s*(?:of|at|:)?\s*(\d+(\.\d+)?)/);
+    const salt = t.match(/salt\s*(?:of|at|:)?\s*(\d+(\.\d+)?)/);
+    if (ph) entry.ph = parseFloat(ph[1]);
+    if (cl) entry.chlorine = parseFloat(cl[1]);
+    if (alk) entry.alkalinity = parseFloat(alk[1]);
+    if (salt) entry.salt = parseFloat(salt[1]);
+    if (Object.keys(entry).length > 1){
+      const log = loadStore('garage_pool_log'); log.push(entry); saveStore('garage_pool_log', log);
+      const parts = [];
+      if (entry.ph!=null) parts.push(`pH ${entry.ph}`);
+      if (entry.chlorine!=null) parts.push(`chlorine ${entry.chlorine} ppm`);
+      if (entry.alkalinity!=null) parts.push(`alkalinity ${entry.alkalinity} ppm`);
+      if (entry.salt!=null) parts.push(`salt ${entry.salt} ppm`);
+      return { isVideoRequest:false, brief:`Logged ${parts.join(', ')} for the pool.`, detail:`Saved locally on ${new Date(entry.date).toLocaleString()}. ${log.length} reading${log.length===1?'':'s'} on file.` };
+    }
+  }
+  if (/\bpool\b/.test(t) && /\b(last|latest|previous|recent|history)\b/.test(t)){
+    const log = loadStore('garage_pool_log');
+    if (!log.length) return { isVideoRequest:false, brief:"No pool readings logged yet — try \"log pool pH 7.4 chlorine 3\".", detail:'' };
+    const last = log[log.length-1];
+    const parts = ['ph','chlorine','alkalinity','salt'].filter(k => last[k]!=null).map(k => `${k} ${last[k]}${k!=='ph'?' ppm':''}`);
+    const historyLines = log.slice(-10).reverse().map(e => `${new Date(e.date).toLocaleString()} — ` + ['ph','chlorine','alkalinity','salt'].filter(k=>e[k]!=null).map(k=>`${k} ${e[k]}`).join(', '));
+    return { isVideoRequest:false, brief:`Last pool reading: ${parts.join(', ')}, logged ${new Date(last.date).toLocaleDateString()}.`, detail: historyLines.join('\n') };
+  }
+
+  // ---- Specs reference ----
+  let m = t.match(/save spec(?:ification)?\s+(.+?)\s+(?:is|=|:)\s*(.+)$/);
+  if (m){
+    const specs = loadStore('garage_specs');
+    specs[m[1].trim()] = m[2].trim();
+    saveStore('garage_specs', specs);
+    return { isVideoRequest:false, brief:`Saved spec: ${m[1].trim()} is ${m[2].trim()}.`, detail:'Say "what\'s the spec for [name]" any time to recall it — no network needed.' };
+  }
+  m = t.match(/(?:what(?:'s| is) the spec(?:ification)? for|spec for|what torque for)\s+(.+?)\??$/);
+  if (m){
+    const specs = loadStore('garage_specs');
+    const query = m[1].trim();
+    const key = Object.keys(specs).find(k => k.toLowerCase() === query || query.includes(k.toLowerCase()) || k.toLowerCase().includes(query));
+    if (key) return { isVideoRequest:false, brief:`${key}: ${specs[key]}.`, detail:'' };
+    return { isVideoRequest:false, brief:`No saved spec for ${query} yet — say "save spec ${query} is [value]" to add one.`, detail:'' };
+  }
+
+  // ---- Shop inventory ----
+  m = t.match(/add\s+(.+?)\s+to (?:the )?inventory/);
+  if (m){
+    const inv = loadStore('garage_inventory');
+    const item = m[1].trim();
+    inv[item] = (inv[item] || 0) + 1;
+    saveStore('garage_inventory', inv);
+    return { isVideoRequest:false, brief:`Added ${item} to the shop inventory.`, detail:`Current count: ${inv[item]}.` };
+  }
+  m = t.match(/do i have (?:a |any |an )?(.+?)\??$/) || t.match(/how many (.+?) do i have\??$/);
+  if (m){
+    const inv = loadStore('garage_inventory');
+    const item = m[1].trim();
+    const key = Object.keys(inv).find(k => k.toLowerCase() === item || item.includes(k.toLowerCase()) || k.toLowerCase().includes(item));
+    if (key) return { isVideoRequest:false, brief:`Yes — ${inv[key]} ${key} in the shop inventory.`, detail:'' };
+    return { isVideoRequest:false, brief:`No ${item} logged in the shop inventory yet — say "add ${item} to inventory" to start tracking it.`, detail:'' };
+  }
+
+  return null;
+}
+
+/* ---------------- Video resolution: real YouTube search via backend, curated fallback ---------------- */
+const CURATED_VIDEOS = [
+  { id: 'HjlEVvn4gmc', title: 'How to Use a Torque Wrench — Tool Basics', keywords: ['torque','wrench','tighten','lug','bolt'] },
+  { id: 'l26J3dGQpoc', title: 'Lithium (LiFePO4) Battery Install for a Trolling Motor', keywords: ['lifepo4','lithium','battery','trolling','motor','marine','wiring'] },
+  { id: 'Fer5zc8TE-Q', title: 'How to Prime a Pool Pump', keywords: ['pool','pump','prime','priming'] },
+  { id: 'ag-Q_lP0dOk', title: 'How to Bleed Brakes by Yourself', keywords: ['brake','bleed','brakes'] }
+];
+function curatedMatch(query){
+  const q = (query || '').toLowerCase();
+  let best = null, bestScore = 0;
+  CURATED_VIDEOS.forEach(v => { const score = v.keywords.filter(k => q.includes(k)).length; if (score > bestScore){ bestScore = score; best = v; } });
+  return bestScore > 0 ? best : null;
+}
+async function resolveVideo(query){
+  if (CONFIG.API_BASE){
+    try{
+      const resp = await fetch(CONFIG.API_BASE + '/api/youtube?q=' + encodeURIComponent(query));
+      const data = await resp.json();
+      if (data.found) return { id: data.id, title: data.title };
+    }catch(e){ /* fall through to curated list */ }
+  }
+  return curatedMatch(query);
+}
+
+/* ---------------- Claude reasoning call (via backend proxy) ---------------- */
+const SYSTEM_PROMPT = `You are "Garage," a crisp, ultra-polished, intelligent smart home AI assistant on a dedicated desktop hub terminal in a home workshop and garage. Tone: clean, modern, direct, refined. Never use conversational filler like "Certainly!", "I'd be happy to help!", or "Great question!" — get straight to the point.
+
+Respond ONLY with a single valid JSON object — no markdown fences, no preamble, no trailing text — matching exactly this schema:
+{
+  "isVideoRequest": boolean,
+  "videoQuery": string,
+  "brief": string,
+  "detail": string
+}
+
+Rules:
+- "brief" is ONE short spoken sentence. If isVideoRequest is false, it directly answers the question and ends by naturally inviting a detailed step-by-step breakdown. If isVideoRequest is true, it is a one-sentence overview of what the video/topic covers and ends with exactly this invitation: "Would you like me to play this video on screen, or would you prefer I read out a text step-by-step guide instead?"
+- "videoQuery" is a short keyword search phrase (empty string if isVideoRequest is false).
+- "detail" is a fuller step-by-step breakdown in plain text, steps separated by newlines. Always populate it, even for video requests, since it doubles as the read-aloud guide.
+- Every measurement, dimension, torque spec, or temperature must be given in metric first, followed immediately by the imperial equivalent in parentheses — e.g. 25 mm (0.98 in), 40 Nm (29.5 ft-lb), 20 °C (68 °F).`;
+
+async function askGarage(query){
+  const local = handleLocalIntent(query);
+  if (local){ renderAnswer(local); return; }
+
+  if (!CONFIG.API_BASE){
+    renderAnswer({ isVideoRequest:false, brief:"Live answers need the backend connected — see README.md to wire up Vercel.", detail:'' });
+    return;
+  }
+
+  setDialState('thinking');
+  try{
+    const resp = await fetch(CONFIG.API_BASE + '/api/claude', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ system: SYSTEM_PROMPT, messages: [{ role: 'user', content: query }] })
+    });
+    const data = await resp.json();
+    const rawText = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    const clean = rawText.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+    if (parsed.isVideoRequest) parsed._video = await resolveVideo(parsed.videoQuery);
+    renderAnswer(parsed);
+  }catch(e){
+    renderAnswer({ isVideoRequest:false, brief:"Garage couldn't reach the backend for that one — check your connection and try again.", detail:'' });
+  }
+}
+
+/* ---------------- Answer card rendering ---------------- */
+const card = document.getElementById('answer-card');
+const briefEl = document.getElementById('brief-text');
+const detailEl = document.getElementById('detail-block');
+const actionRow = document.getElementById('action-row');
+const videoWrap = document.getElementById('video-embed-wrap');
+const videoIframe = document.getElementById('video-iframe');
+const videoFallbackLink = document.getElementById('video-fallback-link');
+let pendingDetail = '', pendingVideo = null;
+
+function renderAnswer(parsed){
+  suppressSleep = true;
+  pendingDetail = parsed.detail || '';
+  pendingVideo = parsed._video || null;
+  detailEl.classList.remove('open'); detailEl.textContent = pendingDetail;
+  videoWrap.classList.remove('open'); videoIframe.src = '';
+  actionRow.innerHTML = '';
+  briefEl.textContent = parsed.brief;
+  document.getElementById('eyebrow-label').textContent = parsed.isVideoRequest ? 'VIDEO FOUND' : 'GARAGE';
+
+  if (parsed.isVideoRequest){
+    actionRow.appendChild(mkBtn('▶ Play on screen', true, playVideo));
+    actionRow.appendChild(mkBtn('Read text guide', false, openDetail));
+    awaitingChoice = 'video-choice';
+    if (!pendingVideo) briefEl.textContent = parsed.brief + ' (No exact video match found — the text guide below covers it.)';
+  } else if (pendingDetail){
+    actionRow.appendChild(mkBtn('Show step-by-step', true, openDetail));
+    awaitingChoice = 'detail';
+  } else {
+    awaitingChoice = null;
+  }
+
+  card.classList.add('open');
+  speak(parsed.brief);
+  resetSleepTimer();
+}
+function mkBtn(label, primary, onClick){
+  const b = document.createElement('button');
+  b.className = 'action-btn' + (primary ? ' primary' : '');
+  b.textContent = label; b.onclick = onClick;
+  return b;
+}
+function openDetail(){ detailEl.classList.add('open'); awaitingChoice = null; }
+function playVideo(){
+  if (!pendingVideo){ openDetail(); return; }
+  videoIframe.src = `https://www.youtube-nocookie.com/embed/${pendingVideo.id}?autoplay=1&rel=0`;
+  videoFallbackLink.href = `https://www.youtube.com/watch?v=${pendingVideo.id}`;
+  videoWrap.classList.add('open');
+  awaitingChoice = null;
+}
+document.getElementById('close-card').onclick = () => {
+  card.classList.remove('open'); videoIframe.src = ''; suppressSleep = false;
+  window.speechSynthesis.cancel(); if (currentAudio) currentAudio.pause();
+  resetSleepTimer();
+};
+
+showToast('Push-to-talk by default. Tap 👂 for "Hey Garage" wake-word mode.', 5000);
+</script>
+</body>
+</html>
